@@ -278,6 +278,8 @@ textarea.in{height:auto;min-height:84px;padding:12px;resize:vertical}
  <div class="chips" id="patAdd" style="margin-top:8px"></div>
  <div class="lbl">패턴 첫 칸이 시작되는 날</div>
  <input class="in" type="date" id="anchor">
+ <div class="lbl">출발 시간 (출근 몇 분 전에 집에서 출발하나요?)</div>
+ <div class="row"><input class="in" type="number" id="commute" min="0" step="5" inputmode="numeric" style="max-width:130px"><span style="white-space:nowrap">분 전 출발</span></div>
  <p class="note" id="patNote"></p>
  <button class="btn" id="swap" style="width:100%;margin-top:10px">야간 휴식 순서 바꾸기 (세트 뒤집기)</button>
  <div class="lbl">백업</div>
@@ -326,7 +328,7 @@ const applyPal=(st,k)=>{const p=PAL[k];if(!p)return;st.types.forEach(t=>{const c
 /* 상태 */
 const N1={id:'n',name:'야간·밤휴식',short:'야',icon:'moon',color:'#3D6BFF',ink:'#ffffff',style:'fill',start:'17:00',end:'08:00',breaks:[{s:'22:00',e:'02:00'}],meal:60};
 const N2={id:'n2',name:'야간·새벽휴식',short:'야',icon:'dawn',color:'#B56CFF',ink:'#ffffff',style:'fill',start:'17:00',end:'08:00',breaks:[{s:'02:00',e:'06:00'}],meal:60};
-const DEF={v:8,pal:'midnight',types:[
+const DEF={v:9,pal:'midnight',commute:60,types:[
  {id:'d',name:'주간',short:'전',color:'#FFB547',ink:'#2b1700',style:'fill',start:'08:00',end:'17:00',breaks:[],meal:60},
  structuredClone(N1),structuredClone(N2),
  {id:'b',name:'비번',short:'비',color:'#3DD9B8',ink:'#3DD9B8',style:'txt',start:'',end:''},
@@ -346,6 +348,7 @@ const norm=o=>{const s={...structuredClone(DEF),...o,days:o.days||{},mm:o.mm||{}
  if(s.v<6){s.types.forEach(t=>{if(['d','n','n2'].includes(t.id)&&t.meal==null)t.meal=60});s.v=6}
  if(s.v<7){applyPal(s,'midnight');s.v=7}
  if(s.v<8){applyPal(s,s.pal||'midnight');s.types.forEach(t=>{if(t.id==='n')t.icon='moon';if(t.id==='n2')t.icon='dawn'});s.v=8}
+ if(s.v<9){if(s.commute==null)s.commute=60;s.v=9}
  if(s.v<4){const a=s.types.find(t=>t.id==='n'),b=s.types.find(t=>t.id==='n2');
   if(a&&a.name==='야간 1일차')a.name=N1.name;if(b&&b.name==='야간 2일차')b.name=N2.name;
   if(s.pattern.join()==='d,d,n,n2,b,o'){s.pattern=structuredClone(DEF.pattern);s.anchor='2026-11-27'}s.v=4}
@@ -399,7 +402,9 @@ function hero(){
     if(bs>T){rest+=` · 휴식 ${esc(br.s)}`;break}}
    st=`<span class="live"${dotc}></span><span style="white-space:nowrap">${lab}</span><span class="bar"><i style="width:${p}%"></i></span><span style="color:var(--mute);white-space:nowrap;font-size:14px">${rest}</span>`;break}}
  if(!st){for(let i=0;i<40;i++){const k=addD(TODAY,i),g=info(k);if(g.t&&g.s){const a=at(k,g.s);if(a>T){
-  const [,mm2,dd2]=kp(k);st=`<span style="color:var(--mute)">다음 근무</span>${badge(g.t)}<span>${i===0?'오늘':i===1?'내일':`${mm2}/${dd2}`} ${esc(g.s)}</span><span style="margin-left:auto;color:var(--mute);white-space:nowrap">${dur(a-T)} 후</span>`;break}}}}
+  const [,mm2,dd2]=kp(k),cm=Math.max(0,+S.commute||0)*6e4,dep=a-cm,dl=i===0?'오늘':i===1?'내일':`${mm2}/${dd2}`,hm=x=>{const d=new Date(x);return pad(d.getHours())+':'+pad(d.getMinutes())};
+  if(cm&&T>=dep)st=`<span class="live" style="background:#ffb547;box-shadow:0 0 0 4px rgba(255,181,71,.2)"></span><span style="white-space:nowrap">이동 중 · ${esc(g.s)} 출근</span><span style="margin-left:auto;color:var(--mute);white-space:nowrap">${dur(a-T)} 남음</span>`;
+  else st=`<span style="color:var(--mute);white-space:nowrap">${cm?'출발':'다음 근무'}</span>${badge(g.vt)}<span style="white-space:nowrap">${dl} ${cm?hm(dep):esc(g.s)}</span><span style="margin-left:auto;color:var(--mute);white-space:nowrap">${dur((cm?dep:a)-T)} 후</span>`;break}}}}
  $('hStat').innerHTML=st;$('hStat').querySelectorAll('.bd').forEach(e=>{e.style.width='28px';e.style.height='28px';e.style.fontSize='12px'});
  $('hMemo').hidden=!f.memo;$('hMemo').textContent=f.memo;
  /* 다가오는 14일 */
@@ -536,7 +541,7 @@ function drawCfg(){drawPals();
   <button class="pill" data-del="${i}" style="flex:none">삭제</button></div></div>`).join('');
  $('pat').innerHTML=S.pattern.map((id,i)=>{const t=tById(id);return t?`<button data-pi="${i}" aria-label="${esc(t.name)} 빼기">${badge(t)}</button>`:''}).join('')||'<span class="note" style="margin:6px">아래에서 근무를 눌러 순서대로 넣으세요</span>';
  $('patAdd').innerHTML=S.types.map(t=>`<button class="opt" data-add="${esc(t.id)}">${badge(t)}+ ${esc(t.name)}</button>`).join('')+`<button class="opt plain" data-clr="1">비우기</button>`;
- $('anchor').value=S.anchor||'';patNote()}
+ $('anchor').value=S.anchor||'';$('commute').value=S.commute??60;patNote()}
 $('types').oninput=e=>{if(e.target.dataset.tb){const [i,j,k]=e.target.dataset.tb.split(':');S.types[+i].breaks[+j][k]=e.target.value;save();render();return}
  const r=e.target.closest('.trow'),f=e.target.dataset.f;if(!r||!f)return;const t=S.types[+r.dataset.i];t[f]=f==='meal'?Math.max(0,+e.target.value||0):e.target.value;
  if(f==='color'||f==='style')t.ink=t.style==='txt'?t.color:(lum(t.color)>.62?'#1a1200':'#ffffff');save();render();patNote()};
@@ -549,6 +554,7 @@ $('types').onclick=e=>{const ba=e.target.closest('[data-badd]'),bd=e.target.clos
 $('addType').onclick=()=>{S.types.push({id:'t'+Date.now().toString(36),name:'새 근무',short:'새',color:'#32D2C9',ink:'#06201f',style:'fill',start:'',end:'',breaks:[]});save();render();drawCfg()};
 $('pat').onclick=e=>{const b=e.target.closest('[data-pi]');if(!b)return;S.pattern.splice(+b.dataset.pi,1);save();render();drawCfg()};
 $('patAdd').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.clr)S.pattern=[];else S.pattern.push(b.dataset.add);save();render();drawCfg()};
+$('commute').onchange=e=>{S.commute=Math.max(0,Math.round(+e.target.value||0));save();render();toast(`출근 ${S.commute}분 전 출발로 바꿨어요`)};
 $('anchor').onchange=e=>{S.anchor=e.target.value;save();render();drawCfg()};
 $('set').onclick=()=>{drawCfg();open('cfg')};
 $('pals').onclick=e=>{const b=e.target.closest('[data-pal]');if(!b)return;applyPal(S,b.dataset.pal);save();render();drawCfg();toast(`${PAL[b.dataset.pal].name} 테마로 바꿨어요`)};
